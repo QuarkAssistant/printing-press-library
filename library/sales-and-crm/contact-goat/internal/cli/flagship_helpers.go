@@ -31,21 +31,21 @@ import (
 // struct with typed fields — downstream output is --json by default, and the
 // set of fields varies by feature.
 type flagshipPerson struct {
-	Name             string         `json:"name"`
-	LinkedInURL      string         `json:"linkedin_url,omitempty"`
-	HappenstanceUUID string         `json:"happenstance_uuid,omitempty"`
-	Title            string         `json:"title,omitempty"`
-	Company          string         `json:"company,omitempty"`
-	Location         string         `json:"location,omitempty"`
-	ImageURL         string         `json:"image_url,omitempty"`
-	ConnectionCount  int            `json:"connection_count,omitempty"`
-	Sources          []string       `json:"sources,omitempty"`
-	Rationale        string         `json:"rationale,omitempty"`
-	Relationship     string         `json:"relationship,omitempty"`
-	MutualCount      int            `json:"mutual_count,omitempty"`
-	Bridges          []bridgeRef    `json:"bridges,omitempty"`
-	Score            float64        `json:"score,omitempty"`
-	Raw              any            `json:"raw,omitempty"`
+	Name             string      `json:"name"`
+	LinkedInURL      string      `json:"linkedin_url,omitempty"`
+	HappenstanceUUID string      `json:"happenstance_uuid,omitempty"`
+	Title            string      `json:"title,omitempty"`
+	Company          string      `json:"company,omitempty"`
+	Location         string      `json:"location,omitempty"`
+	ImageURL         string      `json:"image_url,omitempty"`
+	ConnectionCount  int         `json:"connection_count,omitempty"`
+	Sources          []string    `json:"sources,omitempty"`
+	Rationale        string      `json:"rationale,omitempty"`
+	Relationship     string      `json:"relationship,omitempty"`
+	MutualCount      int         `json:"mutual_count,omitempty"`
+	Bridges          []bridgeRef `json:"bridges,omitempty"`
+	Score            float64     `json:"score,omitempty"`
+	Raw              any         `json:"raw,omitempty"`
 }
 
 // bridgeRef is flagshipPerson's render-time projection of a client.Bridge.
@@ -372,12 +372,12 @@ func fetchLinkedInPerson(ctx context.Context, linkedinURL string, sections []str
 	if _, err := client.Initialize(ctx, linkedin.Implementation{Name: "contact-goat-pp-cli", Version: version}); err != nil {
 		return nil, nil, fmt.Errorf("linkedin mcp initialize: %w", err)
 	}
-	// Upstream tool requires linkedin_username; see normalizePersonInput.
+	// PATCH: Upstream tool requires linkedin_username; see normalizePersonInput.
 	args := map[string]any{"linkedin_username": normalizePersonInput(linkedinURL)}
 	if len(sections) > 0 {
-		args["sections"] = sections
+		args["sections"] = normalizeSections(sections)
 	}
-	res, err := client.CallTool(ctx, linkedin.ToolNames.GetPerson, args)
+	res, err := client.CallTool(ctx, linkedin.ToolNames.GetPersonProfile, args)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -400,7 +400,7 @@ func fetchLinkedInPerson(ctx context.Context, linkedinURL string, sections []str
 	return &p, raw, nil
 }
 
-// fetchLinkedInSidebar calls get_sidebar ("People also viewed") for a target.
+// fetchLinkedInSidebar calls get_sidebar_profiles for a target.
 func fetchLinkedInSidebar(ctx context.Context, personURL string) ([]flagshipPerson, error) {
 	client, err := spawnLIClient(ctx)
 	if err != nil {
@@ -410,7 +410,9 @@ func fetchLinkedInSidebar(ctx context.Context, personURL string) ([]flagshipPers
 	if _, err := client.Initialize(ctx, linkedin.Implementation{Name: "contact-goat-pp-cli", Version: version}); err != nil {
 		return nil, err
 	}
-	res, err := client.CallTool(ctx, linkedin.ToolNames.Sidebar, map[string]any{"person_url": personURL})
+	// PATCH: get_sidebar was removed; v4.13.1 uses get_sidebar_profiles
+	// and expects linkedin_username.
+	res, err := client.CallTool(ctx, linkedin.ToolNames.GetSidebarProfiles, map[string]any{"linkedin_username": normalizePersonInput(personURL)})
 	if err != nil {
 		return nil, err
 	}

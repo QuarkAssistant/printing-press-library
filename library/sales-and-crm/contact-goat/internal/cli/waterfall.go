@@ -57,9 +57,9 @@ func newWaterfallCmd(flags *rootFlags) *cobra.Command {
 	var companyDomain string
 
 	cmd := &cobra.Command{
-		Use:   "waterfall <target>",
+		Use:         "waterfall <target>",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Clay-style waterfall enrichment: free sources first, Deepline with BYOK or managed",
+		Short:       "Clay-style waterfall enrichment: free sources first, Deepline with BYOK or managed",
 		Long: `Enrich a person starting from the cheapest source and waterfalling into
 progressively more expensive ones.
 
@@ -222,10 +222,10 @@ func tryLinkedIn(parentCtx context.Context, flags *rootFlags, target string, r *
 	}
 	callCtx, callCancel := context.WithTimeout(ctx, flags.timeout)
 	defer callCancel()
-	// Upstream linkedin-scraper-mcp requires linkedin_username (the slug
+	// PATCH: Upstream linkedin-scraper-mcp requires linkedin_username (the slug
 	// after /in/), not the full URL. Passing linkedin_url yields a pydantic
 	// "Unexpected keyword argument" 422.
-	result, err := client.CallTool(callCtx, linkedin.ToolNames.GetPerson, map[string]any{"linkedin_username": normalizePersonInput(target)})
+	result, err := client.CallTool(callCtx, linkedin.ToolNames.GetPersonProfile, map[string]any{"linkedin_username": normalizePersonInput(target)})
 	if err != nil {
 		step.Status = "error"
 		step.Error = err.Error()

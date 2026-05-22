@@ -35,7 +35,9 @@ func fetchLinkedInInboxSnapshot(parent context.Context, flags *rootFlags) ([]jso
 	}
 	callCtx, callCancel := context.WithTimeout(ctx, flags.timeout)
 	defer callCancel()
-	result, err := client.CallTool(callCtx, linkedin.ToolNames.Inbox, map[string]any{"limit": 25})
+	// PATCH: ToolNames mirrors linkedin-scraper-mcp v4.13.1; get_inbox is
+	// exposed as GetInbox.
+	result, err := client.CallTool(callCtx, linkedin.ToolNames.GetInbox, map[string]any{"limit": 25})
 	if err != nil {
 		return nil, err
 	}

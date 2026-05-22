@@ -9,7 +9,7 @@
 //
 //   1. The user's Happenstance /api/friends/list — every HP friend is
 //      someone the user has already vetted as an introducer.
-//   2. LinkedIn `get_sidebar` ("People also viewed") for the target —
+//   2. LinkedIn `get_sidebar_profiles` ("More profiles for you" / recommendations) for the target —
 //      sidebar entries are not guaranteed-warm, but they are the closest
 //      1-hop-ish signal the MCP exposes.
 //   3. An optional fan-out `search_people` seeded by the target's company

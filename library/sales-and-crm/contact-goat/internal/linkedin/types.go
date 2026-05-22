@@ -133,104 +133,147 @@ type CallToolResult struct {
 // type safety.
 // ---------------------------------------------------------------------------
 
+// PATCH: Align typed LinkedIn argument shapes with linkedin-scraper-mcp v4.13.1.
 // SearchPeopleArgs corresponds to the `search_people` tool.
 type SearchPeopleArgs struct {
-	Keywords string `json:"keywords"`
-	Location string `json:"location,omitempty"`
-	Limit    int    `json:"limit,omitempty"`
+	Keywords       string   `json:"keywords"`
+	Location       string   `json:"location,omitempty"`
+	Network        []string `json:"network,omitempty"`
+	CurrentCompany string   `json:"current_company,omitempty"`
 }
 
 // SearchJobsArgs corresponds to the `search_jobs` tool.
 type SearchJobsArgs struct {
+	Keywords        string `json:"keywords"`
+	Location        string `json:"location,omitempty"`
+	MaxPages        int    `json:"max_pages,omitempty"`
+	DatePosted      string `json:"date_posted,omitempty"`
+	JobType         string `json:"job_type,omitempty"`
+	ExperienceLevel string `json:"experience_level,omitempty"`
+	WorkType        string `json:"work_type,omitempty"`
+	EasyApply       bool   `json:"easy_apply,omitempty"`
+	SortBy          string `json:"sort_by,omitempty"`
+}
+
+// GetPersonProfileArgs corresponds to `get_person_profile`.
+type GetPersonProfileArgs struct {
+	LinkedInUsername string `json:"linkedin_username"`
+	Sections         string `json:"sections,omitempty"`
+	MaxScrolls       int    `json:"max_scrolls,omitempty"`
+}
+
+// ConnectWithPersonArgs corresponds to `connect_with_person`.
+type ConnectWithPersonArgs struct {
+	LinkedInUsername string `json:"linkedin_username"`
+	Note             string `json:"note,omitempty"`
+}
+
+// GetSidebarProfilesArgs corresponds to `get_sidebar_profiles`.
+type GetSidebarProfilesArgs struct {
+	LinkedInUsername string `json:"linkedin_username"`
+}
+
+// GetMyProfileArgs corresponds to `get_my_profile`.
+type GetMyProfileArgs struct {
+	Sections   string `json:"sections,omitempty"`
+	MaxScrolls int    `json:"max_scrolls,omitempty"`
+}
+
+// GetCompanyProfileArgs corresponds to `get_company_profile`.
+type GetCompanyProfileArgs struct {
+	CompanyName string `json:"company_name"`
+	Sections    string `json:"sections,omitempty"`
+}
+
+// GetCompanyPostsArgs corresponds to `get_company_posts`.
+type GetCompanyPostsArgs struct {
+	CompanyName string `json:"company_name"`
+}
+
+// SearchCompaniesArgs corresponds to `search_companies`.
+type SearchCompaniesArgs struct {
 	Keywords string `json:"keywords"`
-	Location string `json:"location,omitempty"`
-	Limit    int    `json:"limit,omitempty"`
 }
 
-// GetPersonArgs corresponds to `get_person_profile`.
-type GetPersonArgs struct {
-	LinkedInURL string   `json:"linkedin_url"`
-	Sections    []string `json:"sections,omitempty"`
+// GetCompanyEmployeesArgs corresponds to `get_company_employees`.
+type GetCompanyEmployeesArgs struct {
+	CompanyName string `json:"company_name"`
+	Keywords    string `json:"keywords,omitempty"`
 }
 
-// GetCompanyArgs corresponds to `get_company_profile`.
-type GetCompanyArgs struct {
-	CompanySlug string   `json:"company_slug"`
-	Sections    []string `json:"sections,omitempty"`
+// GetJobDetailsArgs corresponds to `get_job_details`.
+type GetJobDetailsArgs struct {
+	JobID string `json:"job_id"`
 }
 
-// InboxArgs corresponds to `get_inbox`.
-type InboxArgs struct {
+// GetInboxArgs corresponds to `get_inbox`.
+type GetInboxArgs struct {
 	Limit int `json:"limit,omitempty"`
 }
 
-// ConversationArgs corresponds to `get_conversation`. NOTE: upstream issue
-// #307 tracks intermittent failures here.
-type ConversationArgs struct {
-	UserOrThreadID string `json:"user_or_thread_id"`
+// GetConversationArgs corresponds to `get_conversation`.
+type GetConversationArgs struct {
+	LinkedInUsername string `json:"linkedin_username,omitempty"`
+	ThreadID         string `json:"thread_id,omitempty"`
+	Index            int    `json:"index,omitempty"`
 }
 
-// SearchMessagesArgs corresponds to `search_messages`.
-type SearchMessagesArgs struct {
-	Query string `json:"query"`
+// SearchConversationsArgs corresponds to `search_conversations`.
+type SearchConversationsArgs struct {
+	Keywords string `json:"keywords"`
+	Limit    int    `json:"limit,omitempty"`
 }
 
 // SendMessageArgs corresponds to `send_message`.
 type SendMessageArgs struct {
-	Recipient string `json:"recipient"`
-	Body      string `json:"body"`
+	LinkedInUsername string `json:"linkedin_username"`
+	Message          string `json:"message"`
+	ConfirmSend      bool   `json:"confirm_send"`
+	ProfileURN       string `json:"profile_urn,omitempty"`
 }
 
-// CompanyPostsArgs corresponds to `get_company_posts`.
-type CompanyPostsArgs struct {
-	CompanySlug string `json:"company_slug"`
-	Limit       int    `json:"limit,omitempty"`
+// GetFeedArgs corresponds to `get_feed`.
+type GetFeedArgs struct {
+	NumPosts int `json:"num_posts,omitempty"`
 }
 
-// JobArgs corresponds to `get_job`.
-type JobArgs struct {
-	JobID string `json:"job_id"`
-}
-
-// SidebarArgs corresponds to `get_sidebar` (people also viewed).
-type SidebarArgs struct {
-	PersonURL string `json:"person_url"`
-}
-
-// ConnectArgs corresponds to `send_connection_request`. NOTE: upstream issue
-// #365 tracks a bug where the note is sometimes dropped.
-type ConnectArgs struct {
-	PersonURL string `json:"person_url"`
-	Note      string `json:"note,omitempty"`
-}
-
-// ToolNames enumerates the 13 LinkedIn tools wired in the CLI.
+// PATCH: ToolNames mirrors linkedin-scraper-mcp v4.13.1 exactly; removed
+// schema-era names must not be reintroduced.
+// ToolNames enumerates the LinkedIn tools wired in the CLI.
 var ToolNames = struct {
-	SearchPeople   string
-	SearchJobs     string
-	GetPerson      string
-	GetCompany     string
-	Inbox          string
-	Conversation   string
-	SearchMessages string
-	SendMessage    string
-	CompanyPosts   string
-	Job            string
-	Sidebar        string
-	Connect        string
-	Close          string
+	GetPersonProfile    string
+	SearchPeople        string
+	ConnectWithPerson   string
+	GetSidebarProfiles  string
+	GetMyProfile        string
+	GetCompanyProfile   string
+	GetCompanyPosts     string
+	SearchCompanies     string
+	GetCompanyEmployees string
+	GetJobDetails       string
+	SearchJobs          string
+	GetInbox            string
+	GetConversation     string
+	SearchConversations string
+	SendMessage         string
+	GetFeed             string
+	CloseSession        string
 }{
-	SearchPeople:   "search_people",
-	SearchJobs:     "search_jobs",
-	GetPerson:      "get_person_profile",
-	GetCompany:     "get_company_profile",
-	Inbox:          "get_inbox",
-	Conversation:   "get_conversation",
-	SearchMessages: "search_messages",
-	SendMessage:    "send_message",
-	CompanyPosts:   "get_company_posts",
-	Job:            "get_job",
-	Sidebar:        "get_sidebar",
-	Connect:        "send_connection_request",
-	Close:          "close_session",
+	GetPersonProfile:    "get_person_profile",
+	SearchPeople:        "search_people",
+	ConnectWithPerson:   "connect_with_person",
+	GetSidebarProfiles:  "get_sidebar_profiles",
+	GetMyProfile:        "get_my_profile",
+	GetCompanyProfile:   "get_company_profile",
+	GetCompanyPosts:     "get_company_posts",
+	SearchCompanies:     "search_companies",
+	GetCompanyEmployees: "get_company_employees",
+	GetJobDetails:       "get_job_details",
+	SearchJobs:          "search_jobs",
+	GetInbox:            "get_inbox",
+	GetConversation:     "get_conversation",
+	SearchConversations: "search_conversations",
+	SendMessage:         "send_message",
+	GetFeed:             "get_feed",
+	CloseSession:        "close_session",
 }

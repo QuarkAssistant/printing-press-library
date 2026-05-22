@@ -28,9 +28,9 @@ import (
 // across commands -- that's a future optimization.
 func newLinkedInCmd(flags *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "linkedin",
+		Use:         "linkedin",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "LinkedIn scraper powered by stickerdaniel/linkedin-mcp-server",
+		Short:       "LinkedIn scraper powered by stickerdaniel/linkedin-mcp-server",
 		Long: "LinkedIn subcommands wrap the upstream linkedin-scraper-mcp Python MCP server.\n" +
 			"First-time setup: run `uvx linkedin-scraper-mcp@latest --login` to cache your\n" +
 			"signed-in Chrome profile under ~/.linkedin-mcp/profile. After that, every\n" +
@@ -43,15 +43,20 @@ func newLinkedInCmd(flags *rootFlags) *cobra.Command {
 	cmd.AddCommand(newLISearchPeopleCmd(flags))
 	cmd.AddCommand(newLISearchJobsCmd(flags))
 	cmd.AddCommand(newLIGetPersonCmd(flags))
+	cmd.AddCommand(newLIGetMyProfileCmd(flags))
 	cmd.AddCommand(newLIGetCompanyCmd(flags))
+	cmd.AddCommand(newLISearchCompaniesCmd(flags))
+	cmd.AddCommand(newLICompanyEmployeesCmd(flags))
 	cmd.AddCommand(newLIInboxCmd(flags))
 	cmd.AddCommand(newLIConversationCmd(flags))
-	cmd.AddCommand(newLISearchMessagesCmd(flags))
+	cmd.AddCommand(newLISearchConversationsCmd(flags))
 	cmd.AddCommand(newLISendMessageCmd(flags))
 	cmd.AddCommand(newLICompanyPostsCmd(flags))
-	cmd.AddCommand(newLIJobCmd(flags))
-	cmd.AddCommand(newLISidebarCmd(flags))
+	cmd.AddCommand(newLIJobDetailsCmd(flags))
+	cmd.AddCommand(newLISidebarProfilesCmd(flags))
 	cmd.AddCommand(newLIConnectCmd(flags))
+	cmd.AddCommand(newLIGetFeedCmd(flags))
+	cmd.AddCommand(newLICloseSessionCmd(flags))
 	cmd.AddCommand(newLIListToolsCmd(flags))
 
 	return cmd
@@ -64,24 +69,35 @@ func newLinkedInCmd(flags *rootFlags) *cobra.Command {
 func newLISearchPeopleCmd(flags *rootFlags) *cobra.Command {
 	var location string
 	var limit int
+	var network []string
+	var currentCompany string
 	cmd := &cobra.Command{
-		Use:   "search-people <keywords>",
+		Use:         "search-people <keywords>",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Search LinkedIn people by keyword",
+		Short:       "Search LinkedIn people by keyword",
 		Example: "  contact-goat-pp-cli linkedin search-people \"VP engineering fintech\"\n" +
 			"  contact-goat-pp-cli linkedin search-people \"Staff eng\" --location \"New York\" --limit 50 --json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// MCP tool search_people only accepts keywords + location; --limit
-			// is applied client-side after the call returns.
+			// PATCH: linkedin-scraper-mcp v4.13.1 accepts keywords,
+			// location, network, and current_company; --limit remains a
+			// contact-goat client-side cap.
 			args0 := map[string]any{"keywords": args[0]}
 			if location != "" {
 				args0["location"] = location
+			}
+			if len(network) > 0 {
+				args0["network"] = network
+			}
+			if currentCompany != "" {
+				args0["current_company"] = currentCompany
 			}
 			return runLIToolWithLimit(cmd, flags, linkedin.ToolNames.SearchPeople, args0, limit)
 		},
 	}
 	cmd.Flags().StringVar(&location, "location", "", "Geographic filter (e.g. \"San Francisco Bay Area\")")
+	cmd.Flags().StringSliceVar(&network, "network", nil, "Connection-degree filter: F,S,O")
+	cmd.Flags().StringVar(&currentCompany, "current-company", "", "Current-company URN filter")
 	cmd.Flags().IntVar(&limit, "limit", 25, "Client-side cap on results returned")
 	return cmd
 }
@@ -89,16 +105,21 @@ func newLISearchPeopleCmd(flags *rootFlags) *cobra.Command {
 func newLISearchJobsCmd(flags *rootFlags) *cobra.Command {
 	var location string
 	var maxPages int
+	var datePosted string
+	var jobType string
+	var experienceLevel string
+	var workType string
+	var easyApply bool
+	var sortBy string
 	cmd := &cobra.Command{
-		Use:   "search-jobs <keywords>",
+		Use:         "search-jobs <keywords>",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Search LinkedIn job postings by keyword",
+		Short:       "Search LinkedIn job postings by keyword",
 		Example: "  contact-goat-pp-cli linkedin search-jobs \"senior backend engineer\"\n" +
 			"  contact-goat-pp-cli linkedin search-jobs \"product designer\" --location Remote --max-pages 5",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// MCP tool search_jobs accepts keywords, location, max_pages (1-10).
-			// Client-side --limit would be applied on the returned list.
+			// PATCH: Include all current search_jobs schema filters.
 			args0 := map[string]any{"keywords": args[0]}
 			if location != "" {
 				args0["location"] = location
@@ -106,150 +127,275 @@ func newLISearchJobsCmd(flags *rootFlags) *cobra.Command {
 			if maxPages > 0 {
 				args0["max_pages"] = maxPages
 			}
+			if datePosted != "" {
+				args0["date_posted"] = datePosted
+			}
+			if jobType != "" {
+				args0["job_type"] = jobType
+			}
+			if experienceLevel != "" {
+				args0["experience_level"] = experienceLevel
+			}
+			if workType != "" {
+				args0["work_type"] = workType
+			}
+			if easyApply {
+				args0["easy_apply"] = true
+			}
+			if sortBy != "" {
+				args0["sort_by"] = sortBy
+			}
 			return runLITool(cmd, flags, linkedin.ToolNames.SearchJobs, args0)
 		},
 	}
 	cmd.Flags().StringVar(&location, "location", "", "Geographic filter (e.g. Remote, \"Seattle, WA\")")
 	cmd.Flags().IntVar(&maxPages, "max-pages", 3, "Pages of results to load (1-10)")
+	cmd.Flags().StringVar(&datePosted, "date-posted", "", "Posting date filter: past_hour,past_24_hours,past_week,past_month")
+	cmd.Flags().StringVar(&jobType, "job-type", "", "Job type filter, comma-separated")
+	cmd.Flags().StringVar(&experienceLevel, "experience-level", "", "Experience level filter, comma-separated")
+	cmd.Flags().StringVar(&workType, "work-type", "", "Work type filter: on_site,remote,hybrid")
+	cmd.Flags().BoolVar(&easyApply, "easy-apply", false, "Only show Easy Apply jobs")
+	cmd.Flags().StringVar(&sortBy, "sort-by", "", "Sort by date or relevance")
 	return cmd
 }
 
 func newLIGetPersonCmd(flags *rootFlags) *cobra.Command {
 	var sections []string
+	var maxScrolls int
 	cmd := &cobra.Command{
-		Use:   "get-person <url-or-slug>",
+		Use:         "get-person <url-or-slug>",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Fetch a LinkedIn profile",
+		Short:       "Fetch a LinkedIn profile",
 		Example: "  contact-goat-pp-cli linkedin get-person williamhgates\n" +
 			"  contact-goat-pp-cli linkedin get-person https://www.linkedin.com/in/satyanadella/ \\\n" +
 			"      --sections experience,education,skills",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Use current get_person_profile argument names.
 			payload := map[string]any{
 				"linkedin_username": normalizePersonInput(args[0]),
 			}
 			if joined := normalizeSections(sections); joined != "" {
 				payload["sections"] = joined
 			}
-			return runLITool(cmd, flags, linkedin.ToolNames.GetPerson, payload)
+			if maxScrolls > 0 {
+				payload["max_scrolls"] = maxScrolls
+			}
+			return runLITool(cmd, flags, linkedin.ToolNames.GetPersonProfile, payload)
 		},
 	}
 	cmd.Flags().StringSliceVar(&sections, "sections", nil,
-		"Comma-separated sections to include: experience,education,skills,accomplishments,contacts,recommendations")
+		"Comma-separated sections to include: experience,education,interests,honors,languages,certifications,skills,projects,contact_info,posts")
+	cmd.Flags().IntVar(&maxScrolls, "max-scrolls", 0, "Maximum pagination attempts per section")
+	return cmd
+}
+
+func newLIGetMyProfileCmd(flags *rootFlags) *cobra.Command {
+	var sections []string
+	var maxScrolls int
+	cmd := &cobra.Command{
+		Use:         "get-my-profile",
+		Annotations: map[string]string{"mcp:read-only": "true"},
+		Short:       "Fetch your own LinkedIn profile",
+		Example: "  contact-goat-pp-cli linkedin get-my-profile --sections experience,skills\n" +
+			"  contact-goat-pp-cli linkedin get-my-profile --max-scrolls 10 --json",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Expose get_my_profile from linkedin-scraper-mcp v4.13.1.
+			payload := map[string]any{}
+			if joined := normalizeSections(sections); joined != "" {
+				payload["sections"] = joined
+			}
+			if maxScrolls > 0 {
+				payload["max_scrolls"] = maxScrolls
+			}
+			return runLITool(cmd, flags, linkedin.ToolNames.GetMyProfile, payload)
+		},
+	}
+	cmd.Flags().StringSliceVar(&sections, "sections", nil,
+		"Comma-separated sections to include: experience,education,interests,honors,languages,certifications,skills,projects,contact_info,posts")
+	cmd.Flags().IntVar(&maxScrolls, "max-scrolls", 0, "Maximum pagination attempts per section")
 	return cmd
 }
 
 func newLIGetCompanyCmd(flags *rootFlags) *cobra.Command {
 	var sections []string
 	cmd := &cobra.Command{
-		Use:   "get-company <slug>",
+		Use:         "get-company <company-name>",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Fetch a LinkedIn company profile",
+		Short:       "Fetch a LinkedIn company profile",
 		Example: "  contact-goat-pp-cli linkedin get-company openai\n" +
 			"  contact-goat-pp-cli linkedin get-company stripe --sections posts,jobs",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Use current get_company_profile argument names.
 			payload := map[string]any{
 				"company_name": args[0],
 			}
 			if joined := normalizeSections(sections); joined != "" {
 				payload["sections"] = joined
 			}
-			return runLITool(cmd, flags, linkedin.ToolNames.GetCompany, payload)
+			return runLITool(cmd, flags, linkedin.ToolNames.GetCompanyProfile, payload)
 		},
 	}
-	cmd.Flags().StringSliceVar(&sections, "sections", nil, "Comma-separated sections: posts,jobs,employees,about")
+	cmd.Flags().StringSliceVar(&sections, "sections", nil, "Comma-separated sections: posts,jobs")
+	return cmd
+}
+
+func newLISearchCompaniesCmd(flags *rootFlags) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:         "search-companies <keywords>",
+		Annotations: map[string]string{"mcp:read-only": "true"},
+		Short:       "Search LinkedIn companies by keyword",
+		Example: "  contact-goat-pp-cli linkedin search-companies fintech\n" +
+			"  contact-goat-pp-cli linkedin search-companies \"electric vehicles\" --json",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Expose search_companies from linkedin-scraper-mcp v4.13.1.
+			return runLITool(cmd, flags, linkedin.ToolNames.SearchCompanies, map[string]any{
+				"keywords": args[0],
+			})
+		},
+	}
+	return cmd
+}
+
+func newLICompanyEmployeesCmd(flags *rootFlags) *cobra.Command {
+	var keywords string
+	cmd := &cobra.Command{
+		Use:         "company-employees <company-name>",
+		Aliases:     []string{"get-company-employees"},
+		Annotations: map[string]string{"mcp:read-only": "true"},
+		Short:       "List employees for a LinkedIn company",
+		Example: "  contact-goat-pp-cli linkedin company-employees anthropic\n" +
+			"  contact-goat-pp-cli linkedin company-employees microsoft --keywords sales",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Expose get_company_employees from linkedin-scraper-mcp v4.13.1.
+			payload := map[string]any{"company_name": args[0]}
+			if keywords != "" {
+				payload["keywords"] = keywords
+			}
+			return runLITool(cmd, flags, linkedin.ToolNames.GetCompanyEmployees, payload)
+		},
+	}
+	cmd.Flags().StringVar(&keywords, "keywords", "", "Optional filter by name, title, or skill")
 	return cmd
 }
 
 func newLIInboxCmd(flags *rootFlags) *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "inbox",
+		Use:         "inbox",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "List recent LinkedIn conversations",
+		Short:       "List recent LinkedIn conversations",
 		Example: "  contact-goat-pp-cli linkedin inbox\n" +
 			"  contact-goat-pp-cli linkedin inbox --limit 25 --json",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runLITool(cmd, flags, linkedin.ToolNames.Inbox, map[string]any{
+			return runLITool(cmd, flags, linkedin.ToolNames.GetInbox, map[string]any{
 				"limit": limit,
 			})
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 10, "Number of threads to return")
+	cmd.Flags().IntVar(&limit, "limit", 20, "Number of threads to return")
 	return cmd
 }
 
 func newLIConversationCmd(flags *rootFlags) *cobra.Command {
+	var linkedinUsername string
+	var index int
 	cmd := &cobra.Command{
-		Use:   "conversation <user-or-thread-id>",
+		Use:         "conversation [thread-id]",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Read a single LinkedIn conversation",
+		Short:       "Read a single LinkedIn conversation",
 		Long: "Read a single LinkedIn conversation.\n\n" +
-			"WARNING: upstream issue stickerdaniel/linkedin-mcp-server#307 reports\n" +
-			"intermittent failures here (the MCP occasionally returns empty results\n" +
-			"even when messages exist). If you see empty output, retry or fall back\n" +
-			"to `linkedin inbox` + manual thread selection.",
+			"Pass a thread ID positionally, or use --linkedin-username with --index\n" +
+			"when a participant has multiple matching threads.",
 		Example: "  contact-goat-pp-cli linkedin conversation 2-NzBjZjM4NDktNjRkMy00\n" +
-			"  contact-goat-pp-cli linkedin conversation williamhgates --json",
-		Args: cobra.ExactArgs(1),
+			"  contact-goat-pp-cli linkedin conversation --linkedin-username williamhgates --index 1 --json",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Fprintln(os.Stderr, "warning: upstream issue #307 — conversation may return empty; retry on failure.")
-			return runLITool(cmd, flags, linkedin.ToolNames.Conversation, map[string]any{
-				"user_or_thread_id": args[0],
-			})
+			// PATCH: v4.13.1 replaced user_or_thread_id with thread_id,
+			// linkedin_username, and index. The positional argument remains a
+			// thread selector for compatibility with inbox/search results.
+			payload := map[string]any{}
+			if len(args) == 1 {
+				payload["thread_id"] = args[0]
+			}
+			if linkedinUsername != "" {
+				payload["linkedin_username"] = normalizePersonInput(linkedinUsername)
+			}
+			if index > 0 {
+				payload["index"] = index
+			}
+			if len(payload) == 0 {
+				return usageErr(errors.New("conversation requires a thread ID or --linkedin-username"))
+			}
+			return runLITool(cmd, flags, linkedin.ToolNames.GetConversation, payload)
 		},
 	}
+	cmd.Flags().StringVar(&linkedinUsername, "linkedin-username", "", "LinkedIn username of the conversation participant")
+	cmd.Flags().IntVar(&index, "index", 0, "0-based thread selector when using --linkedin-username")
 	return cmd
 }
 
-func newLISearchMessagesCmd(flags *rootFlags) *cobra.Command {
+func newLISearchConversationsCmd(flags *rootFlags) *cobra.Command {
+	var limit int
 	cmd := &cobra.Command{
-		Use:   "search-messages <query>",
+		Use:         "search-conversations <keywords>",
+		Aliases:     []string{"search-messages"},
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Full-text search your LinkedIn messages",
-		Example: "  contact-goat-pp-cli linkedin search-messages \"series A\"\n" +
-			"  contact-goat-pp-cli linkedin search-messages \"coffee chat\" --json",
+		Short:       "Search LinkedIn conversations",
+		Example: "  contact-goat-pp-cli linkedin search-conversations \"series A\"\n" +
+			"  contact-goat-pp-cli linkedin search-conversations \"coffee chat\" --limit 10 --json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runLITool(cmd, flags, linkedin.ToolNames.SearchMessages, map[string]any{
-				"query": args[0],
+			// PATCH: search_messages was removed; v4.13.1 exposes
+			// search_conversations with keywords + limit.
+			return runLITool(cmd, flags, linkedin.ToolNames.SearchConversations, map[string]any{
+				"keywords": args[0],
+				"limit":    limit,
 			})
 		},
 	}
+	cmd.Flags().IntVar(&limit, "limit", 20, "Number of conversation search results to return")
 	return cmd
 }
 
 func newLICompanyPostsCmd(flags *rootFlags) *cobra.Command {
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "company-posts <slug>",
+		Use:         "company-posts <company-name>",
+		Aliases:     []string{"get-company-posts"},
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "List recent posts from a company page",
+		Short:       "List recent posts from a company page",
 		Example: "  contact-goat-pp-cli linkedin company-posts anthropic\n" +
 			"  contact-goat-pp-cli linkedin company-posts openai --limit 20",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runLITool(cmd, flags, linkedin.ToolNames.CompanyPosts, map[string]any{
-				"company_slug": args[0],
-				"limit":        limit,
-			})
+			// PATCH: get_company_posts accepts company_name only; --limit
+			// is applied after the MCP returns its payload.
+			return runLIToolWithLimit(cmd, flags, linkedin.ToolNames.GetCompanyPosts, map[string]any{
+				"company_name": args[0],
+			}, limit)
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", 10, "Number of posts to return")
+	cmd.Flags().IntVar(&limit, "limit", 10, "Client-side cap on posts returned")
 	return cmd
 }
 
-func newLIJobCmd(flags *rootFlags) *cobra.Command {
+func newLIJobDetailsCmd(flags *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "job <job-id>",
+		Use:         "job-details <job-id>",
+		Aliases:     []string{"job"},
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Fetch full detail for a single LinkedIn job posting",
-		Example: "  contact-goat-pp-cli linkedin job 3712345678\n" +
-			"  contact-goat-pp-cli linkedin job 3712345678 --json",
+		Short:       "Fetch full detail for a single LinkedIn job posting",
+		Example: "  contact-goat-pp-cli linkedin job-details 3712345678\n" +
+			"  contact-goat-pp-cli linkedin job-details 3712345678 --json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runLITool(cmd, flags, linkedin.ToolNames.Job, map[string]any{
+			// PATCH: get_job was removed; v4.13.1 uses get_job_details.
+			return runLITool(cmd, flags, linkedin.ToolNames.GetJobDetails, map[string]any{
 				"job_id": args[0],
 			})
 		},
@@ -257,28 +403,63 @@ func newLIJobCmd(flags *rootFlags) *cobra.Command {
 	return cmd
 }
 
-func newLISidebarCmd(flags *rootFlags) *cobra.Command {
+func newLISidebarProfilesCmd(flags *rootFlags) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "sidebar <person-url>",
+		Use:         "sidebar-profiles <url-or-slug>",
+		Aliases:     []string{"sidebar"},
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "Fetch the \"People also viewed\" sidebar for a profile",
-		Example: "  contact-goat-pp-cli linkedin sidebar https://www.linkedin.com/in/satyanadella/\n" +
-			"  contact-goat-pp-cli linkedin sidebar williamhgates",
+		Short:       "Fetch sidebar profile recommendations for a profile",
+		Example: "  contact-goat-pp-cli linkedin sidebar-profiles https://www.linkedin.com/in/satyanadella/\n" +
+			"  contact-goat-pp-cli linkedin sidebar-profiles williamhgates",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runLITool(cmd, flags, linkedin.ToolNames.Sidebar, map[string]any{
-				"person_url": normalizePersonInput(args[0]),
+			// PATCH: get_sidebar was removed; v4.13.1 uses get_sidebar_profiles
+			// and expects linkedin_username.
+			return runLITool(cmd, flags, linkedin.ToolNames.GetSidebarProfiles, map[string]any{
+				"linkedin_username": normalizePersonInput(args[0]),
 			})
 		},
 	}
 	return cmd
 }
 
+func newLIGetFeedCmd(flags *rootFlags) *cobra.Command {
+	var numPosts int
+	cmd := &cobra.Command{
+		Use:         "get-feed",
+		Annotations: map[string]string{"mcp:read-only": "true"},
+		Short:       "Fetch posts from the authenticated user's LinkedIn feed",
+		Example:     "  contact-goat-pp-cli linkedin get-feed --num-posts 5 --json",
+		Args:        cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Expose get_feed from linkedin-scraper-mcp v4.13.1.
+			return runLITool(cmd, flags, linkedin.ToolNames.GetFeed, map[string]any{
+				"num_posts": numPosts,
+			})
+		},
+	}
+	cmd.Flags().IntVar(&numPosts, "num-posts", 10, "Number of posts to fetch")
+	return cmd
+}
+
+func newLICloseSessionCmd(flags *rootFlags) *cobra.Command {
+	return &cobra.Command{
+		Use:         "close-session",
+		Annotations: map[string]string{"mcp:read-only": "true"},
+		Short:       "Close the LinkedIn MCP browser session",
+		Args:        cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// PATCH: Expose close_session from linkedin-scraper-mcp v4.13.1.
+			return runLITool(cmd, flags, linkedin.ToolNames.CloseSession, map[string]any{})
+		},
+	}
+}
+
 func newLIListToolsCmd(flags *rootFlags) *cobra.Command {
 	return &cobra.Command{
-		Use:   "list-tools",
+		Use:         "list-tools",
 		Annotations: map[string]string{"mcp:read-only": "true"},
-		Short: "List tools exposed by the underlying linkedin-scraper-mcp server",
+		Short:       "List tools exposed by the underlying linkedin-scraper-mcp server",
 		Example: "  contact-goat-pp-cli linkedin list-tools\n" +
 			"  contact-goat-pp-cli linkedin list-tools --json",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -313,6 +494,7 @@ func newLIListToolsCmd(flags *rootFlags) *cobra.Command {
 
 func newLISendMessageCmd(flags *rootFlags) *cobra.Command {
 	var confirm bool
+	var profileURN string
 	cmd := &cobra.Command{
 		Use:   "send-message <recipient> <body>",
 		Short: "Send a LinkedIn direct message (write)",
@@ -327,7 +509,16 @@ func newLISendMessageCmd(flags *rootFlags) *cobra.Command {
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			recipient, body := args[0], args[1]
-			payload := map[string]any{"recipient": recipient, "body": body}
+			// PATCH: send_message v4.13.1 expects linkedin_username,
+			// message, confirm_send, and optional profile_urn.
+			payload := map[string]any{
+				"linkedin_username": normalizePersonInput(recipient),
+				"message":           body,
+				"confirm_send":      confirm,
+			}
+			if profileURN != "" {
+				payload["profile_urn"] = profileURN
+			}
 			if flags.dryRun {
 				fmt.Fprintln(os.Stderr, "dry-run: would call send_message with:")
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(payload)
@@ -340,6 +531,7 @@ func newLISendMessageCmd(flags *rootFlags) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&confirm, "confirm", false, "Actually send the message (required for non-dry-run sends)")
+	cmd.Flags().StringVar(&profileURN, "profile-urn", "", "Optional profile URN to construct the compose URL directly")
 	return cmd
 }
 
@@ -361,20 +553,22 @@ func newLIConnectCmd(flags *rootFlags) *cobra.Command {
 			"  contact-goat-pp-cli linkedin connect williamhgates --note \"Hi Bill — fan of the foundation\" --confirm",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Fprintln(os.Stderr, "warning: upstream issue #365 — the --note may not reach the recipient.")
+			fmt.Fprintln(os.Stderr, "warning: connect is a write operation; use --dry-run unless explicitly approved.")
+			// PATCH: send_connection_request was removed; v4.13.1 uses
+			// connect_with_person with linkedin_username + note.
 			payload := map[string]any{
-				"person_url": normalizePersonInput(args[0]),
-				"note":       note,
+				"linkedin_username": normalizePersonInput(args[0]),
+				"note":              note,
 			}
 			if flags.dryRun {
-				fmt.Fprintln(os.Stderr, "dry-run: would call send_connection_request with:")
+				fmt.Fprintln(os.Stderr, "dry-run: would call connect_with_person with:")
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(payload)
 			}
 			if !confirm {
 				return usageErr(errors.New(
 					"refusing to send: pass --confirm to actually send, or --dry-run to preview"))
 			}
-			return runLITool(cmd, flags, linkedin.ToolNames.Connect, payload)
+			return runLITool(cmd, flags, linkedin.ToolNames.ConnectWithPerson, payload)
 		},
 	}
 	cmd.Flags().StringVar(&note, "note", "", "Optional personal note (max 300 chars per LinkedIn)")

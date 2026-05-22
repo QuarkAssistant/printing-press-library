@@ -1,7 +1,24 @@
 {
   "schema_version": 1,
-  "applied_at": "2026-05-08",
+  "applied_at": "2026-05-22",
   "base_run_id": "2026-04-19T21:05:44.741872Z",
   "base_printing_press_version": "1.3.2",
-  "patches": []
+  "patches": [
+    {
+      "id": "linkedin-scraper-mcp-v4131-args",
+      "summary": "Align contact-goat LinkedIn CLI tool names and argument payloads with linkedin-scraper-mcp v4.13.1 schemas.",
+      "reason": "The published CLI still sent stale MCP arg names such as user_or_thread_id and company_slug and referenced removed tools such as get_job, get_sidebar, search_messages, and send_connection_request.",
+      "files": [
+        "internal/linkedin/types.go",
+        "internal/linkedin/types_test.go",
+        "internal/cli/linkedin.go",
+        "internal/cli/linkedin_test.go",
+        "internal/cli/flagship_helpers.go",
+        "internal/cli/tail_helpers.go",
+        "internal/cli/waterfall.go",
+        "internal/cli/warm_intro.go"
+      ],
+      "validated_outcome": "go test ./... passes; dry-run payload tests assert current tool/argument names and reject stale names."
+    }
+  ]
 }
